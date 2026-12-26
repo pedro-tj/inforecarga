@@ -3,6 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#2E86AB">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Fechamento">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%232E86AB'/><rect x='30' y='22' width='40' height='56' rx='4' fill='white'/><rect x='38' y='32' width='10' height='10' fill='%232E86AB'/><rect x='52' y='32' width='10' height='10' fill='%232E86AB'/><rect x='44' y='52' width='12' height='26' fill='%23A23B72'/></svg>">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%232E86AB'/><rect x='30' y='22' width='40' height='56' rx='4' fill='white'/><rect x='38' y='32' width='10' height='10' fill='%232E86AB'/><rect x='52' y='32' width='10' height='10' fill='%232E86AB'/><rect x='44' y='52' width='12' height='26' fill='%23A23B72'/></svg>">
   <title>Game do Fechamento do Salão</title>
   <style>
     :root {
@@ -239,6 +246,29 @@
       font-size: 0.85rem;
       color: var(--text-muted);
     }
+
+    .phase-note {
+      font-size: 0.85rem;
+      margin-top: 10px;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    .history-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .history-delete {
+      border: none;
+      background: #FFF5F7;
+      color: var(--accent);
+      font-size: 1rem;
+      padding: 8px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -251,8 +281,8 @@
   <main>
     <section id="tab-home" class="tab-content active">
       <div class="day-selector">
-        <button class="day-btn" id="btn-quarta" onclick="setDay('Quarta-feira')">Quarta-feira</button>
-        <button class="day-btn" id="btn-domingo" onclick="setDay('Domingo')">Domingo</button>
+        <button class="day-btn" id="btn-meio-semana" onclick="setDay('Meio de semana')">Meio de semana</button>
+        <button class="day-btn" id="btn-fim-semana" onclick="setDay('Fim de semana')">Fim de semana</button>
       </div>
 
       <div id="checklist-container"></div>
@@ -270,6 +300,7 @@
           <div class="progress-bar-fill" id="prog-bar"></div>
         </div>
         <p style="font-size: 0.85rem; margin-top: 8px; color: var(--text-muted);" id="prog-cycle">Ciclo do Ano: 1</p>
+        <p class="phase-note">São 12 fases, uma para cada mês do ano. A fase avança quando você registra fechamentos em um novo mês: fechar várias vezes no mesmo mês soma no total de fechamentos, e a próxima fase começa no mês seguinte.</p>
       </div>
 
       <div class="card">
@@ -307,15 +338,19 @@
       "Ativar/ligar o sistema de alarme"
     ];
 
-    let selectedDay = 'Quarta-feira';
+    let selectedDay = 'Meio de semana';
     let checkedItems = new Array(TASKS.length).fill(false);
 
     // Inicialização
     window.onload = function() {
-      // Ajustar dia padrão com base no dia da semana atual
+      // Ajustar dia padrão com base no dia da semana atual:
+      // sábado (6) e domingo (0) = fim de semana; segunda a sexta = meio de semana
       const dayOfWeek = new Date().getDay();
-      selectedDay = (dayOfWeek === 0) ? 'Domingo' : 'Quarta-feira';
-      
+      selectedDay = (dayOfWeek === 0 || dayOfWeek === 6) ? 'Fim de semana' : 'Meio de semana';
+
+      // Retomar o checklist em andamento, se houver itens marcados salvos
+      loadSavedChecklist();
+
       renderDaySelector();
       renderChecklist();
       updateStats();
@@ -327,8 +362,8 @@
     }
 
     function renderDaySelector() {
-      document.getElementById('btn-quarta').classList.toggle('active', selectedDay === 'Quarta-feira');
-      document.getElementById('btn-domingo').classList.toggle('active', selectedDay === 'Domingo');
+      document.getElementById('btn-meio-semana').classList.toggle('active', selectedDay === 'Meio de semana');
+      document.getElementById('btn-fim-semana').classList.toggle('active', selectedDay === 'Fim de semana');
     }
 
     function renderChecklist() {
@@ -352,7 +387,31 @@
 
     function toggleCheck(index) {
       checkedItems[index] = !checkedItems[index];
+      saveChecklist();
       renderChecklist();
+      updateStats();
+    }
+
+    // Checklist em andamento salvo no aparelho, para continuar de onde parou
+    function saveChecklist() {
+      try {
+        localStorage.setItem('salan_checklist', JSON.stringify(checkedItems));
+      } catch (e) { /* sem armazenamento disponível: segue sem salvar */ }
+    }
+
+    function loadSavedChecklist() {
+      try {
+        const saved = JSON.parse(localStorage.getItem('salan_checklist') || 'null');
+        if (Array.isArray(saved) && saved.length === TASKS.length) {
+          checkedItems = saved.map(val => val === true);
+        }
+      } catch (e) { /* dado inválido: começa do zero */ }
+    }
+
+    function clearSavedChecklist() {
+      try {
+        localStorage.removeItem('salan_checklist');
+      } catch (e) { /* nada a limpar */ }
     }
 
     function updateSubmitButton() {
@@ -428,11 +487,12 @@
       if (statsBefore.isFirstThisMonth && statsAfter.currentPhase !== statsBefore.currentPhase) {
         alert(`🎉 PARABÉNS! Você concluiu a rotina e DESBLOQUEOU A FASE ${statsAfter.currentPhase}!`);
       } else {
-        alert(`🏆 Partida concluída com sucesso para ${selectedDay}! Mantenha o foco na Fase ${statsAfter.currentPhase}.`);
+        alert(`🏆 Partida concluída com sucesso (${selectedDay})! Você segue na Fase ${statsAfter.currentPhase} — a fase avança a cada novo mês com fechamentos registrados.`);
       }
 
-      // Resetar checklist
+      // Resetar checklist e limpar o progresso salvo
       checkedItems = new Array(TASKS.length).fill(false);
+      clearSavedChecklist();
       renderChecklist();
       updateStats();
     }
@@ -459,6 +519,32 @@
       renderHistory();
     }
 
+    // Rótulos antigos (Quarta-feira/Domingo) exibidos com os nomes novos,
+    // sem apagar nem alterar os dados já salvos
+    function displayDay(day) {
+      if (day === 'Quarta-feira') return 'Meio de semana';
+      if (day === 'Domingo') return 'Fim de semana';
+      return day;
+    }
+
+    // Formata a data salva (aaaa-mm-dd) como dd/mm/aaaa, sem deslocar o dia por fuso
+    function formatDateBR(isoDate) {
+      const parts = String(isoDate).split('-');
+      if (parts.length !== 3) return isoDate;
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+
+    function sessionKey(s) {
+      return s.id || `${s.date}-${s.day}-${s.phase}`;
+    }
+
+    function deleteSession(key) {
+      if (!confirm('Excluir este registro do histórico? Essa ação não pode ser desfeita.')) return;
+      const sessions = getSessions().filter(s => sessionKey(s) !== key);
+      localStorage.setItem('salan_sessions', JSON.stringify(sessions));
+      updateStats();
+    }
+
     function renderHistory() {
       const container = document.getElementById('history-container');
       const sessions = getSessions().reverse(); // Mais recentes primeiro
@@ -471,10 +557,13 @@
       container.innerHTML = sessions.map(s => `
         <div class="history-item">
           <div>
-            <div class="history-date">${s.date} • ${s.day}</div>
+            <div class="history-date">${formatDateBR(s.date)} • ${displayDay(s.day)}</div>
             <div class="history-phase">Fase ${s.phase}</div>
           </div>
-          <span style="color: var(--success); font-size: 1.2rem;">✓</span>
+          <div class="history-actions">
+            <span style="color: var(--success); font-size: 1.2rem;">✓</span>
+            <button class="history-delete" title="Excluir este registro" aria-label="Excluir este registro" onclick='deleteSession(${JSON.stringify(sessionKey(s))})'>🗑️</button>
+          </div>
         </div>
       `).join('');
     }
